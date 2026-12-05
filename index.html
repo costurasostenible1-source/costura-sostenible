@@ -565,7 +565,7 @@ function posBurbuja(){
  const arriba=()=>{const w=Math.max(120,Math.min(250,vw-12));b.style.width=w+'px';b.style.maxWidth=w+'px';
   const left=Math.max(6,Math.min(vw-w-6,mx-w/2)),bh=b.offsetHeight,top=r.top-bh-12;if(top<hd+4)return false;
   b.classList.add('arriba');b.style.left=left+'px';b.style.top=top+'px';b.style.setProperty('--tx',Math.max(14,Math.min(w-14,mx-left))+'px');return true};
- if(!(modal?[arriba,lado]:[lado,arriba]).some(f=>f())){
+ if(![arriba,lado].some(f=>f())){
   const w=Math.max(100,Math.min(200,vw-xR-6));b.style.width=w+'px';b.style.maxWidth=w+'px';b.classList.add('der');
   b.style.left=Math.min(xR,vw-w-6)+'px';b.style.top=Math.max(hd+6,my-26)+'px';b.style.setProperty('--ty','18px')}}
 /* Cuando exista el GLB: reemplaza el dibujo por <model-viewer> */
@@ -1024,4 +1024,45 @@ cargar(D);
 if(CFG.API)fetch(CFG.API+'?action=data').then(r=>r.json()).then(d=>{if(d&&d.productos&&d.productos.length)cargar(d)}).catch(()=>{});
 observar();
 setTimeout(()=>{pose('saluda',4800);habla(pick(CFG.TXT.SALUDO),3200)},300);
-</script></body></html>
+</script><style>#carlota{max-height:calc(100vh - 270px)}#carlota.c-centro{max-height:calc(100vh - 400px);min-height:240px}#carlota canvas{position:absolute;bottom:0;left:50%;height:100%;aspect-ratio:1/1;transform:translateX(-50%);pointer-events:none}#carlota.en3d img{visibility:hidden;animation:none!important}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+/* ===== Carlota 3D ===== */
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+const VELOCIDAD=0.55; /* 1 = velocidad original; menor = más lento */
+const caja=document.querySelector('#carlota'),lienzo=document.createElement('canvas');
+const r=new T.WebGLRenderer({canvas:lienzo,antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,2));
+const esc=new T.Scene(),cam=new T.OrthographicCamera(-.89,.89,1.765,-.015,.1,20);cam.position.set(0,0,5);
+esc.add(new T.HemisphereLight(0xffffff,0x888888,2.5));const luz=new T.DirectionalLight(0xffffff,1);luz.position.set(1,2,3);esc.add(luz);
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('carlota.glb',g=>{
+ esc.add(g.scene);const mx=new T.AnimationMixer(g.scene);mx.clipAction(g.animations[0]).play();
+ const hueso=n=>g.scene.getObjectByName(n),INI=2,FIN=g.animations[0].duration-1;
+ const brazo=s=>['Upperarm','Forearm','Hand'].map(n=>hueso('CC_Base_'+s+'_'+n));
+ const iz=brazo('L'),de=brazo('R'),guardado=new Map();
+ g.scene.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false});
+ const a=new T.Vector3(),b=new T.Vector3(),q=new T.Quaternion(),pw=new T.Quaternion(),bw=new T.Quaternion();
+ function apunta(h,hijo,dir,w){if(w<.001)return;g.scene.updateMatrixWorld(true);h.getWorldPosition(a);hijo.getWorldPosition(b);b.sub(a).normalize();
+  q.setFromUnitVectors(b,dir.clone().normalize());h.getWorldQuaternion(bw);h.parent.getWorldQuaternion(pw);
+  const meta=pw.invert().multiply(q.multiply(bw));h.quaternion.slerp(meta,w)}
+ let senalaHasta=0,saludaHasta=performance.now()+5000,wS=0,wH=0,t=INI,sent=1,antes=performance.now(),tabAntes='ini';
+ const producto=e=>{if(e.target.closest&&e.target.closest('#cat .card,#mer .card,#cur .card'))senalaHasta=performance.now()+3000};
+ document.addEventListener('pointerover',producto,true);document.addEventListener('pointerdown',producto,true);
+ new MutationObserver(()=>{if(caja.dataset.pose==='saluda')saludaHasta=performance.now()+4000}).observe(caja,{attributes:true,attributeFilter:['data-pose']});
+ function cuadro(ahora){requestAnimationFrame(cuadro);const dt=Math.min((ahora-antes)/1000,.05);antes=ahora;
+  const quieta=document.body.classList.contains('carlota-quieta');
+  if(!quieta){t+=dt*VELOCIDAD*sent;if(t>FIN){t=FIN;sent=-1}if(t<INI){t=INI;sent=1}}
+  /* devolver los huesos a la animación antes de actualizarla */
+  guardado.forEach((v,h)=>h.quaternion.copy(v));mx.setTime(t);[...iz,...de].forEach(h=>guardado.set(h,h.quaternion.clone()));
+  const enIni=document.querySelector('#ini').offsetParent!==null;if(enIni&&tabAntes!=='ini')saludaHasta=ahora+4000;tabAntes=enIni?'ini':'';
+  const s=ahora<senalaHasta&&!enIni,hola=!s&&enIni&&ahora<saludaHasta,k=Math.min(1,dt*3);
+  wS+=((s?1:0)-wS)*k;wH+=((hola?1:0)-wH)*k;
+  apunta(iz[0],iz[1],new T.Vector3(1,-.12,.3),wS);apunta(iz[1],iz[2],new T.Vector3(1,.08,.3),wS);
+  apunta(de[0],de[1],new T.Vector3(-.8,-.45,.3),wH);apunta(de[1],de[2],new T.Vector3(-.2+.28*Math.sin(ahora/260),1,.25),wH);
+  const alto=Math.round(caja.clientHeight);if(alto&&lienzo.dataset.h!=alto){lienzo.dataset.h=alto;r.setSize(alto,alto,false)}
+  r.render(esc,cam)}
+ caja.appendChild(lienzo);caja.classList.add('en3d');requestAnimationFrame(cuadro);
+},undefined,e=>console.warn('No cargó carlota.glb; se muestra la imagen.',e));
+</script>
+</body></html>
